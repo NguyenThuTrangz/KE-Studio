@@ -57,7 +57,8 @@ Link: https://nguyenthutrangz.github.io/KE-Studio/video/ (nút **🎬 Tạo vide
 
 Gốc từ video studio Vietlink (repo `viethoang223/Vietlink-Hair-App-Studio`, hướng dẫn `NHAN-BAN-VIDEO-CHO-BRAND-KHAC.md`), đã đổi sang K-Embroidery:
 
-- **Quy trình:** đưa 1–6 clip lên, app dựng 1–6 bản theo cường độ. Chọn một bản, chỉnh trên dòng thời gian (chữ, chuyển cảnh, hiệu ứng), rồi xuất MP4 1080×1920 hoặc 🎬 mở trong CapCut. Video xử lý ngay trên máy, không gửi đi đâu.
+- **Ảnh cũng dùng được (09/12/2026):** JPG, PNG, WebP, GIF, BMP, AVIF và HEIC/HEIF của iPhone (HEIC trên Chrome/Edge PC được đổi sang JPG ngay trên máy bằng heic2any). Mỗi ảnh thành một cảnh 6 giây (`photoToClip` trong `media.js`), app tự zoom/lia và chuyển cảnh như clip; mặc định loại "Ma-nơ-canh, bày phẳng". Tối đa 12 clip/ảnh mỗi lần.
+- **Quy trình:** đưa 1–12 clip hoặc ảnh lên, app dựng 1–6 bản theo cường độ. Chọn một bản, chỉnh trên dòng thời gian (chữ, chuyển cảnh, hiệu ứng), rồi xuất MP4 1080×1920 hoặc 🎬 mở trong CapCut. Video xử lý ngay trên máy, không gửi đi đâu.
 - **Loại clip:** Bé xoay váy, mặc thử · Cận đường smock, thêu · Ma-nơ-canh, bày phẳng · Xưởng may, QC. App chỉ đoán theo chuyển động: AI nhận loại của bản gốc học trên clip tóc nên đã tắt. Luôn kiểm tra lại loại clip.
 - **Dòng sản phẩm:** Bishop, Đầm smock, Romper/bubble, Set bé trai, Đồ lễ, Đồ rửa tội, Thêu tay custom.
   - Tiêu đề, mô tả và caption gợi ý đi theo dòng sản phẩm đã chọn.

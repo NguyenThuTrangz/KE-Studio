@@ -114,15 +114,17 @@ function aiBox(msg) {
 function setup() {
   VS.step = 'setup';
   const msg = el('div');
-  const input = el('input', {type: 'file', multiple: true, accept: 'video/*,.mov,.mp4,.m4v'});
+  const input = el('input', {type: 'file', multiple: true, accept: 'video/*,.mov,.mp4,.m4v,image/*,.heic,.heif,.jfif,.avif'});
   input.onchange = async () => {
     const files = [...input.files]; input.value = '';
-    if (VS.clips.length + files.length > 6) { msg.replaceChildren(el('p', {className: 'err', textContent: 'Tối đa 6 clip mỗi lần.'})); return; }
+    if (VS.clips.length + files.length > 12) { msg.replaceChildren(el('p', {className: 'err', textContent: 'Tối đa 12 clip/ảnh mỗi lần.'})); return; }
     for (const f of files) {
       msg.replaceChildren(el('p', {textContent: 'Đang đọc ' + f.name + '...'}));
       try {
-        const c = await openClip(f);
+        if (isPhoto(f)) msg.replaceChildren(el('p', {textContent: 'Đang đổi ảnh ' + f.name + ' thành cảnh video...'}));
+        const c = await openMedia(f);
         if (c.duration > 90) { closeClip(c); throw new Error(f.name + ' dài quá 90 giây. Hãy cắt ngắn trước.'); }
+        if (c.photo) { VS.clips.push(c); continue; }
         if (AI.on) await loadAI((p, all) => msg.replaceChildren(el('p', {textContent: 'Đang tải AI nhận loại video (một lần, ' + Math.round(all / 1048576) + ' MB): ' + Math.round(p * 100) + '%'})));
         msg.replaceChildren(el('p', {textContent: 'Đang xem ' + f.name + ' để đoán loại video...'}));
         Object.assign(c, await analyseClip(c));
@@ -132,18 +134,18 @@ function setup() {
     msg.replaceChildren(); setup();
   };
   const list = VS.clips.map((c, i) => el('div', {className: 'clip'},
-    el('div', {}, el('strong', {textContent: c.name}), el('div', {className: 'sub', textContent: fmt(c.duration) + ' · ' + Math.round(c.fps) + ' hình/giây' + (c.audioTrack ? ' · có tiếng' : ' · không tiếng')})),
+    el('div', {}, el('strong', {textContent: (c.photo ? '🖼 ' : '🎞 ') + c.name}), el('div', {className: 'sub', textContent: c.photo ? 'Ảnh · thành cảnh ' + fmt(c.duration) + ', app tự zoom/lia' : fmt(c.duration) + ' · ' + Math.round(c.fps) + ' hình/giây' + (c.audioTrack ? ' · có tiếng' : ' · không tiếng')})),
     el('div', {className: 'bar'}, select(Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, v.name])), c.type, v => { c.type = v; c.sure = true; c.manual = true; c.ai = false; setup(); }, 'Loại video'),
-      el('span', {className: 'sub', textContent: (c.ai ? 'AI ' : '') + (c.sure ? '' : 'đoán, bạn kiểm tra lại')}),
+      el('span', {className: 'sub', textContent: (c.ai ? 'AI ' : '') + (c.sure ? '' : c.photo ? 'ảnh: mặc định bày phẳng, đổi nếu cần' : 'đoán, bạn kiểm tra lại')}),
       el('button', {type: 'button', className: 'btn line', textContent: 'Bỏ', onclick: () => { closeClip(c); VS.clips.splice(i, 1); setup(); }}))));
   const o = VS.opts;
   const go = el('button', {type: 'button', className: 'btn', textContent: '✨ Tạo ' + o.count + ' bản', disabled: !VS.clips.length});
   go.onclick = () => { VS.variants = Array.from({length: o.count}, () => newSeed()); pick(); };
   view.replaceChildren(
     el('h2', {textContent: 'Tạo video đăng bài'}),
-    el('p', {className: 'sub', textContent: 'Đưa clip lên, app tự nhận loại và dựng sẵn nhiều bản. Chọn bản ưng nhất rồi chỉnh và xuất MP4. Video được xử lý ngay trên máy này, không gửi đi đâu.'}),
+    el('p', {className: 'sub', textContent: 'Đưa clip hoặc ảnh lên (JPG, PNG, HEIC iPhone…), app tự nhận loại và dựng sẵn nhiều bản. Chọn bản ưng nhất rồi chỉnh và xuất MP4. Video được xử lý ngay trên máy này, không gửi đi đâu.'}),
     waField(),
-    card('1. Clip của bạn (tối đa 6)', el('div', {className: 'field'}, input), aiBox(msg), msg, ...list),
+    card('1. Clip / ảnh của bạn (tối đa 12)', el('div', {className: 'field'}, input), aiBox(msg), msg, ...list),
     card('2. Tùy chọn',
       el('div', {className: 'field'}, el('label', {textContent: 'Số bản muốn tạo'}), chips([1, 2, 3, 4, 5, 6].map(n => [n, String(n)]), o.count, v => { o.count = v; setup(); }, 'Số bản')),
       range('Cường độ', 0, 100, 1, o.intensity, v => { o.intensity = v; }, v => v + ' · ' + intensityName(v)),
