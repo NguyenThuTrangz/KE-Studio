@@ -51,6 +51,29 @@ Bấm **⌨ Phím tắt** trong trình chỉnh (hoặc F1, `?`) để xem bảng
 
 Đang gõ trong ô chữ thì Ctrl+Z/X/C/V là của ô chữ.
 
+## Tạo video (`/video/`)
+
+Link: https://nguyenthutrangz.github.io/KE-Studio/video/ (nút **🎬 Tạo video** trên trang ảnh). Mở bằng Chrome hoặc Edge bản mới, cần link https (mở file trực tiếp sẽ không chạy).
+
+Gốc từ video studio Vietlink (repo `viethoang223/Vietlink-Hair-App-Studio`, hướng dẫn `NHAN-BAN-VIDEO-CHO-BRAND-KHAC.md`), đã đổi sang K-Embroidery:
+
+- **Quy trình:** đưa 1–6 clip lên, app dựng 1–6 bản theo cường độ. Chọn một bản, chỉnh trên dòng thời gian (chữ, chuyển cảnh, hiệu ứng), rồi xuất MP4 1080×1920 hoặc 🎬 mở trong CapCut. Video xử lý ngay trên máy, không gửi đi đâu.
+- **Loại clip:** Bé xoay váy, mặc thử · Cận đường smock, thêu · Ma-nơ-canh, bày phẳng · Xưởng may, QC. App chỉ đoán theo chuyển động: AI nhận loại của bản gốc học trên clip tóc nên đã tắt. Luôn kiểm tra lại loại clip.
+- **Dòng sản phẩm:** Bishop, Đầm smock, Romper/bubble, Set bé trai, Đồ lễ, Đồ rửa tội, Thêu tay custom.
+  - Tiêu đề, mô tả và caption gợi ý đi theo dòng sản phẩm đã chọn.
+  - Caption có MOQ 15/mẫu, mock-up 2D miễn phí và hashtag smock.
+  - Ô *ghi thêm* để điền mã mẫu hoặc size.
+- **Nhận diện:**
+  - Logo trắng ở giữa trên, màu navy/xanh dương/xanh lá, chữ Montserrat.
+  - Dòng chữ có sẵn lấy từ BRAND.md.
+  - Intro có câu "YOU DREAM IT - WE SMOCK IT", outro dẫn tới k-embroidery.com và WhatsApp.
+- **Số WhatsApp:** mỗi người tự nhập, dùng chung với trang ảnh. Để trống thì video không in số.
+- **Tách khỏi app Vietlink:**
+  - Khóa lưu riêng (`ke_*`, `ke-studio-video`).
+  - Dự án CapCut có tiền tố riêng `KE Studio `: nút 🔧 Tự sửa chỉ đụng tới dự án có tiền tố này.
+
+Sửa: `video/src/*` (engine.js chứa nội dung brand), font và logo trắng ở `assets/video/`, rồi chạy `py build.py`. Lệnh này ghép thành `video/index.html`.
+
 ## Quy tắc
 
 - Logo KE luôn có trên ảnh xuất ra, không tắt được.
