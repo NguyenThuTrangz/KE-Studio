@@ -178,18 +178,53 @@ async function pick() {
   again.onclick = () => { VS.variants = VS.variants.map(() => newSeed()); pick(); };
   const choose = el('button', {type: 'button', className: 'btn', textContent: 'Chọn bản này để chỉnh →'});
   choose.onclick = () => { VS.edl = edlFor(VS.variants[cur.i]); edit(); };
+  /* Xuất nhiều bản cùng lúc: tick các bản muốn lấy, bấm 1 nút, app xuất lần lượt và tải về từng file. */
+  const marked = VS.marked || (VS.marked = new Set());
+  [...marked].forEach(sd => { if (!VS.variants.includes(sd)) marked.delete(sd); });
+  const many = el('button', {type: 'button', className: 'btn line'}), manyOut = el('div', {className: 'batch'});
+  const stopMany = el('button', {type: 'button', className: 'btn line small', textContent: 'Hủy', hidden: true}); let cancelMany = false;
+  const refreshMany = () => { many.textContent = marked.size ? '⬇ Xuất ' + marked.size + ' bản đã chọn' : '⬇ Xuất nhiều bản (tick ô ☐ dưới mỗi bản)'; many.disabled = !marked.size || VS.busy; };
+  stopMany.onclick = () => { cancelMany = true; };
+  many.onclick = async () => {
+    const list = VS.variants.map((sd, i) => [sd, i]).filter(([sd]) => marked.has(sd));
+    if (!list.length) return;
+    VS.player.pause(); VS.busy = true; cancelMany = false; refreshMany(); stopMany.hidden = false; choose.disabled = true;
+    const lock = await keepAwake(), done = [], bad = [];
+    const bar = el('progress', {max: 1, value: 0}), lab = el('span', {className: 'sub'}), links = el('div', {className: 'bar'});
+    manyOut.replaceChildren(bar, lab, links);
+    for (let k = 0; k < list.length && !cancelMany; k++) {
+      const [sd, i] = list[k], e = edlFor(sd), name = 'KE_ban' + (i + 1) + '_' + e.seed + '.mp4';
+      try {
+        const blob = await exportMp4(e, VS.clips, (p, m) => { bar.value = (k + p) / list.length; lab.textContent = ' Bản ' + (i + 1) + ' (' + (k + 1) + '/' + list.length + '): ' + m + ' ' + Math.round(p * 100) + '%'; }, () => cancelMany);
+        const url = URL.createObjectURL(blob), a = el('a', {className: 'btn small', href: url, download: name, textContent: '⬇ Bản ' + (i + 1)});
+        links.append(a); a.click(); done.push(i + 1);       // tự tải; trình duyệt chặn tải nhiều file thì bấm từng nút
+      } catch (err) {
+        if (err.message === 'cancelled') break;
+        console.error(err); bad.push(i + 1);
+      }
+    }
+    if (lock) lock.release().catch(() => {});
+    VS.busy = false; stopMany.hidden = true; choose.disabled = false; refreshMany();
+    bar.value = 1;
+    lab.textContent = ' ' + (cancelMany ? 'Đã hủy. ' : '') + (done.length ? '✅ Đã xuất ' + done.length + ' bản (' + done.map(n => 'bản ' + n).join(', ') + '). ' : '') +
+      (bad.length ? '❌ Lỗi: ' + bad.map(n => 'bản ' + n).join(', ') + ' (mở bản đó, Chọn để chỉnh rồi xuất riêng để xem lỗi). ' : '') +
+      (done.length > 1 ? 'Trình duyệt hỏi "tải nhiều tệp" thì bấm Cho phép, hoặc bấm từng nút ⬇ bên dưới.' : '');
+  };
   view.replaceChildren(el('div', {className: 'bar'}, el('button', {type: 'button', className: 'btn line', textContent: '← Quay lại', onclick: () => { VS.player.pause(); setup(); }}), again),
     el('h2', {textContent: 'Chọn bản ưng nhất'}), el('p', {className: 'sub', textContent: 'Bấm một bản để xem. Không ưng thì Tạo lại, mỗi lần ra bản khác.'}),
-    el('div', {className: 'pickwrap'}, stageWrap, grid), el('div', {className: 'bar'}, choose));
+    el('div', {className: 'pickwrap'}, stageWrap, grid), el('div', {className: 'bar'}, choose, many, stopMany), manyOut);
   VS.variants.forEach((seed, i) => {
     const c = el('canvas', {width: 180, height: 320}), redo = el('button', {type: 'button', className: 'btn line small', textContent: 'Tạo lại'});
     const e = edlFor(seed), L = layout(e);
-    const box = el('div', {className: 'variant'}, c, el('div', {className: 'sub', textContent: 'Bản ' + (i + 1) + ' · ' + fmt(L.total)}), redo);
+    const tick = el('input', {type: 'checkbox', checked: marked.has(seed)}); tick.onclick = ev => ev.stopPropagation();
+    tick.onchange = () => { tick.checked ? marked.add(VS.variants[i]) : marked.delete(VS.variants[i]); refreshMany(); };
+    const box = el('div', {className: 'variant'}, c, el('div', {className: 'sub', textContent: 'Bản ' + (i + 1) + ' · ' + fmt(L.total)}),
+      el('label', {className: 'pickx'}, tick, ' Chọn xuất'), redo);
     c.onclick = () => show(i);
-    redo.onclick = ev => { ev.stopPropagation(); VS.variants[i] = newSeed(); pick().then(() => show(i)); };
+    redo.onclick = ev => { ev.stopPropagation(); const had = marked.delete(seed); VS.variants[i] = newSeed(); if (had) marked.add(VS.variants[i]); pick().then(() => show(i)); };
     grid.append(box);
   });
-  show(0);
+  refreshMany(); show(0);
   for (let i = 0; i < VS.variants.length; i++) { if (VS.step !== 'pick') return; await renderThumb(grid.children[i].querySelector('canvas'), edlFor(VS.variants[i]), VS.clips).catch(e => console.error(e)); }
 }
 
@@ -390,6 +425,7 @@ function edit() {
           el('div', {className: 'field'}, el('label', {textContent: 'Hiệu ứng đoạn'}), select(SEG_FX, seg.fx || 'none', v => { seg.fx = v; update(false); }, 'Hiệu ứng đoạn')),
           el('div', {className: 'field'}, el('label', {textContent: 'Chuyển cảnh vào đoạn này'}), i ? select(TRANS, seg.trans, v => { seg.trans = v; seg.tDur = v === 'cut' ? 0 : ['flash', 'whip', 'glitch'].includes(v) ? .25 : .5; update(false); }, 'Chuyển cảnh') : el('span', {className: 'sub', textContent: 'Đoạn đầu, không có'})),
           el('div', {className: 'field'}, el('label', {textContent: 'Tốc độ'}), select({'1': 'Bình thường', '0.5': 'Chậm 0,5x' + (clip.fps < 50 ? ' (clip 30 hình/giây, hơi giật)' : '')}, String(seg.speed), v => { seg.speed = +v; seg.len = Math.min(seg.len, (clip.duration - seg.start) / seg.speed); update(); }, 'Tốc độ'))),
+        el('div', {className: 'field'}, el('label', {textContent: 'Khung hình'}), chips([['contain', 'Vừa khung (thấy trọn)'], ['cover', 'Lấp đầy (cắt mép)']], seg.fit || 'cover', v => { seg.fit = v; update(); }, 'Khung hình')),
         seg.move !== 'still' ? range('Mức chuyển động', 2, 25, 1, Math.round((seg.amt || .1) * 100), v => { seg.amt = v / 100; update(false); }, v => v + '%') : null,
         i && seg.trans !== 'cut' ? range('Độ dài chuyển cảnh', .15, 1.2, .05, seg.tDur.toFixed(2), v => { seg.tDur = Math.min(v, seg.len - .2, e.body[i - 1].len - .2); update(false); }, v => v.toFixed(2) + ' s') : null);
     }

@@ -106,6 +106,7 @@ header select { max-width:62%; }
 .barCol { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; min-width:40px; font-size:11px; color:var(--mute); }
 .barStick { width:18px; background:var(--brand); border-radius:3px 3px 0 0; margin:2px 0; }
 [hidden] { display:none !important; }
+.pickx{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;margin:4px 0}.pickx input{width:18px;height:18px;accent-color:var(--accent,#438D41)}.batch{margin-top:10px}.batch progress{width:100%}
 </style>
 
 <style>
@@ -340,12 +341,15 @@ function generate(seed, clips, opts) {
     if (srcLen < .5) { n++; if (n > order.length * 3 && !body.length) break; continue; }
     const start = pickWindow(r, clip, srcLen, used[ci], clip.type);
     used[ci].push([start, start + srcLen]);
-    const moves = k < .12 ? ['still'] : T.moves, move = r.pick(moves), amt = lerp(.04, .16, k) * r.n(.7, 1.3);
+    /* Ảnh: hiện trọn khung (không cắt sát), chỉ chuyển động nhẹ, không giật zoom. */
+    const photo = !!clip.photo, PM = ['still', 'zoomIn', 'zoomOut', 'panL', 'panR'];
+    const moves = k < .12 ? ['still'] : photo ? T.moves.filter(m => PM.includes(m)).concat('still') : T.moves, move = r.pick(moves);
+    const amt = photo ? Math.min(.05, lerp(.02, .05, k) * r.n(.8, 1.2)) : lerp(.04, .16, k) * r.n(.7, 1.3);
     const pool = T.trans.filter(t => k * 100 >= TRANS_MIN[t]);
     const trans = body.length === 0 ? 'cut' : (pool.length && r.yes(lerp(.2, .9, k)) ? r.pick(pool) : 'cut');
     const tDur = trans === 'cut' ? 0 : trans === 'flash' || trans === 'whip' || trans === 'glitch' ? .25 : lerp(.6, .35, k);
-    const fxPool = (T.fx || []).filter(f => k * 100 >= FX_MIN[f]), sfx = fxPool.length && r.yes(lerp(0, .45, k)) ? r.pick(fxPool) : 'none';
-    body.push({clip: clip.id, start, len, speed, move, amt, trans, tDur, fx: sfx});
+    const fxPool = (T.fx || []).filter(f => k * 100 >= FX_MIN[f] && !(photo && (f === 'punch' || f === 'shake'))), sfx = fxPool.length && r.yes(lerp(0, .45, k)) ? r.pick(fxPool) : 'none';
+    body.push({clip: clip.id, start, len, speed, move, amt, trans, tDur, fx: sfx, fit: photo ? 'contain' : 'cover'});
     total += len - tDur; n++;
   }
   const look = k < .1 ? 'none' : r.pick(Object.keys(LOOKS)), lookAmt = k < .1 ? 0 : lerp(.25, .85, k) * r.n(.7, 1.1);
@@ -424,19 +428,31 @@ function drawCover(x, img, move, amt, p, o = {}) {
   else if (move === 'tiltUp' || move === 'tiltDown') { s = 1 + amt * 1.2; oy = (move === 'tiltUp' ? 1 : -1) * (e - .5) * amt * OUT_H; }
   else if (move === 'drift') { s = 1 + amt * .8 + .06; rot += (e - .5) * amt * .35; }
   s *= o.zoom || 1;
-  const k = Math.max(OUT_W / iw, OUT_H / ih) * s, w = iw * k, h = ih * k;
+  const contain = o.fit === 'contain';
+  const k = (contain ? Math.min(OUT_W / iw, OUT_H / ih) : Math.max(OUT_W / iw, OUT_H / ih)) * s, w = iw * k, h = ih * k;
   x.save(); x.globalAlpha = o.alpha == null ? 1 : o.alpha;
+  if (contain && (w < OUT_W - 2 || h < OUT_H - 2)) blurFill(x, img, iw, ih);
   x.translate(OUT_W / 2 + ox + (o.dx || 0), OUT_H / 2 + oy + (o.dy || 0));
   if (rot) x.rotate(rot);
   if (o.mirror) x.scale(-1, 1);
   x.drawImage(img, -w / 2, -h / 2, w, h);
   x.restore();
 }
+/** Nền cho ảnh "vừa khung": chính ảnh đó phủ kín, làm mờ (thu nhỏ rồi phóng lại) và tối đi một chút. */
+let BLUR = null;
+function blurFill(x, img, iw, ih) {
+  if (!BLUR) { BLUR = document.createElement('canvas'); BLUR.width = 27; BLUR.height = 48; }
+  const b = BLUR.getContext('2d'), k = Math.max(27 / iw, 48 / ih);
+  b.imageSmoothingQuality = 'high'; b.drawImage(img, (27 - iw * k) / 2, (48 - ih * k) / 2, iw * k, ih * k);
+  x.save(); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  x.drawImage(BLUR, -OUT_W * .05, -OUT_H * .05, OUT_W * 1.1, OUT_H * 1.1);
+  x.fillStyle = 'rgba(20,32,58,.28)'; x.fillRect(0, 0, OUT_W, OUT_H); x.restore();
+}
 /** Draws one segment at output time t with its move and its own effect (punch, shake, mirror). */
 function drawSeg(x, s, img, t, o = {}) {
   const local = t - s.at, z = s.fx === 'punch' ? 1 + .2 * Math.max(0, 1 - local / .28) : 1;
   const jit = s.fx === 'shake' ? 1 : 0;
-  drawCover(x, img, s.move, s.amt, local / s.len, {...o, zoom: (o.zoom || 1) * z * (jit ? 1.04 : 1), mirror: s.fx === 'mirror',
+  drawCover(x, img, s.move, s.amt, local / s.len, {...o, fit: s.fit, zoom: (o.zoom || 1) * z * (jit ? 1.04 : 1), mirror: s.fx === 'mirror',
     dx: (o.dx || 0) + jit * (Math.sin(t * 47) * 9 + Math.sin(t * 23) * 6), dy: (o.dy || 0) + jit * Math.cos(t * 41) * 8});
 }
 /** Effects that colour the whole frame while a segment is on screen (black and white, flash at its start). */
@@ -748,7 +764,7 @@ function buildCapcutDraft(edl, media, opts) {
   edl.body.forEach((s, i) => {
     const info = media.clips[s.clip], durT = US(s.len), srcStart = US(s.start), srcDur = US(s.len * s.speed);
     const id = videoMaterial(info.file, info.width, info.height, US(info.duration), info.hasAudio, false);
-    const cover = coverOf(info.width, info.height), vol = edl.audio && s.speed === 1 && info.hasAudio ? 1 : 0;
+    const cover = s.fit === 'contain' ? 1 : coverOf(info.width, info.height), vol = edl.audio && s.speed === 1 && info.hasAudio ? 1 : 0;
     const seg = segment('video', id, t, durT, {source_timerange: {start: srcStart, duration: srcDur}, speed: s.speed, volume: vol, last_nonzero_volume: 1, extra_material_refs: helpers(s.speed)});
     seg.clip = {scale: {x: cover, y: cover}, rotation: 0, transform: {x: 0, y: 0}, flip: {vertical: false, horizontal: s.fx === 'mirror'}, alpha: 1};
     /* camera move → keyframes at the start and end of the segment (video keyframes use source start + offset) */
@@ -1874,18 +1890,53 @@ async function pick() {
   again.onclick = () => { VS.variants = VS.variants.map(() => newSeed()); pick(); };
   const choose = el('button', {type: 'button', className: 'btn', textContent: 'Chọn bản này để chỉnh →'});
   choose.onclick = () => { VS.edl = edlFor(VS.variants[cur.i]); edit(); };
+  /* Xuất nhiều bản cùng lúc: tick các bản muốn lấy, bấm 1 nút, app xuất lần lượt và tải về từng file. */
+  const marked = VS.marked || (VS.marked = new Set());
+  [...marked].forEach(sd => { if (!VS.variants.includes(sd)) marked.delete(sd); });
+  const many = el('button', {type: 'button', className: 'btn line'}), manyOut = el('div', {className: 'batch'});
+  const stopMany = el('button', {type: 'button', className: 'btn line small', textContent: 'Hủy', hidden: true}); let cancelMany = false;
+  const refreshMany = () => { many.textContent = marked.size ? '⬇ Xuất ' + marked.size + ' bản đã chọn' : '⬇ Xuất nhiều bản (tick ô ☐ dưới mỗi bản)'; many.disabled = !marked.size || VS.busy; };
+  stopMany.onclick = () => { cancelMany = true; };
+  many.onclick = async () => {
+    const list = VS.variants.map((sd, i) => [sd, i]).filter(([sd]) => marked.has(sd));
+    if (!list.length) return;
+    VS.player.pause(); VS.busy = true; cancelMany = false; refreshMany(); stopMany.hidden = false; choose.disabled = true;
+    const lock = await keepAwake(), done = [], bad = [];
+    const bar = el('progress', {max: 1, value: 0}), lab = el('span', {className: 'sub'}), links = el('div', {className: 'bar'});
+    manyOut.replaceChildren(bar, lab, links);
+    for (let k = 0; k < list.length && !cancelMany; k++) {
+      const [sd, i] = list[k], e = edlFor(sd), name = 'KE_ban' + (i + 1) + '_' + e.seed + '.mp4';
+      try {
+        const blob = await exportMp4(e, VS.clips, (p, m) => { bar.value = (k + p) / list.length; lab.textContent = ' Bản ' + (i + 1) + ' (' + (k + 1) + '/' + list.length + '): ' + m + ' ' + Math.round(p * 100) + '%'; }, () => cancelMany);
+        const url = URL.createObjectURL(blob), a = el('a', {className: 'btn small', href: url, download: name, textContent: '⬇ Bản ' + (i + 1)});
+        links.append(a); a.click(); done.push(i + 1);       // tự tải; trình duyệt chặn tải nhiều file thì bấm từng nút
+      } catch (err) {
+        if (err.message === 'cancelled') break;
+        console.error(err); bad.push(i + 1);
+      }
+    }
+    if (lock) lock.release().catch(() => {});
+    VS.busy = false; stopMany.hidden = true; choose.disabled = false; refreshMany();
+    bar.value = 1;
+    lab.textContent = ' ' + (cancelMany ? 'Đã hủy. ' : '') + (done.length ? '✅ Đã xuất ' + done.length + ' bản (' + done.map(n => 'bản ' + n).join(', ') + '). ' : '') +
+      (bad.length ? '❌ Lỗi: ' + bad.map(n => 'bản ' + n).join(', ') + ' (mở bản đó, Chọn để chỉnh rồi xuất riêng để xem lỗi). ' : '') +
+      (done.length > 1 ? 'Trình duyệt hỏi "tải nhiều tệp" thì bấm Cho phép, hoặc bấm từng nút ⬇ bên dưới.' : '');
+  };
   view.replaceChildren(el('div', {className: 'bar'}, el('button', {type: 'button', className: 'btn line', textContent: '← Quay lại', onclick: () => { VS.player.pause(); setup(); }}), again),
     el('h2', {textContent: 'Chọn bản ưng nhất'}), el('p', {className: 'sub', textContent: 'Bấm một bản để xem. Không ưng thì Tạo lại, mỗi lần ra bản khác.'}),
-    el('div', {className: 'pickwrap'}, stageWrap, grid), el('div', {className: 'bar'}, choose));
+    el('div', {className: 'pickwrap'}, stageWrap, grid), el('div', {className: 'bar'}, choose, many, stopMany), manyOut);
   VS.variants.forEach((seed, i) => {
     const c = el('canvas', {width: 180, height: 320}), redo = el('button', {type: 'button', className: 'btn line small', textContent: 'Tạo lại'});
     const e = edlFor(seed), L = layout(e);
-    const box = el('div', {className: 'variant'}, c, el('div', {className: 'sub', textContent: 'Bản ' + (i + 1) + ' · ' + fmt(L.total)}), redo);
+    const tick = el('input', {type: 'checkbox', checked: marked.has(seed)}); tick.onclick = ev => ev.stopPropagation();
+    tick.onchange = () => { tick.checked ? marked.add(VS.variants[i]) : marked.delete(VS.variants[i]); refreshMany(); };
+    const box = el('div', {className: 'variant'}, c, el('div', {className: 'sub', textContent: 'Bản ' + (i + 1) + ' · ' + fmt(L.total)}),
+      el('label', {className: 'pickx'}, tick, ' Chọn xuất'), redo);
     c.onclick = () => show(i);
-    redo.onclick = ev => { ev.stopPropagation(); VS.variants[i] = newSeed(); pick().then(() => show(i)); };
+    redo.onclick = ev => { ev.stopPropagation(); const had = marked.delete(seed); VS.variants[i] = newSeed(); if (had) marked.add(VS.variants[i]); pick().then(() => show(i)); };
     grid.append(box);
   });
-  show(0);
+  refreshMany(); show(0);
   for (let i = 0; i < VS.variants.length; i++) { if (VS.step !== 'pick') return; await renderThumb(grid.children[i].querySelector('canvas'), edlFor(VS.variants[i]), VS.clips).catch(e => console.error(e)); }
 }
 
@@ -2086,6 +2137,7 @@ function edit() {
           el('div', {className: 'field'}, el('label', {textContent: 'Hiệu ứng đoạn'}), select(SEG_FX, seg.fx || 'none', v => { seg.fx = v; update(false); }, 'Hiệu ứng đoạn')),
           el('div', {className: 'field'}, el('label', {textContent: 'Chuyển cảnh vào đoạn này'}), i ? select(TRANS, seg.trans, v => { seg.trans = v; seg.tDur = v === 'cut' ? 0 : ['flash', 'whip', 'glitch'].includes(v) ? .25 : .5; update(false); }, 'Chuyển cảnh') : el('span', {className: 'sub', textContent: 'Đoạn đầu, không có'})),
           el('div', {className: 'field'}, el('label', {textContent: 'Tốc độ'}), select({'1': 'Bình thường', '0.5': 'Chậm 0,5x' + (clip.fps < 50 ? ' (clip 30 hình/giây, hơi giật)' : '')}, String(seg.speed), v => { seg.speed = +v; seg.len = Math.min(seg.len, (clip.duration - seg.start) / seg.speed); update(); }, 'Tốc độ'))),
+        el('div', {className: 'field'}, el('label', {textContent: 'Khung hình'}), chips([['contain', 'Vừa khung (thấy trọn)'], ['cover', 'Lấp đầy (cắt mép)']], seg.fit || 'cover', v => { seg.fit = v; update(); }, 'Khung hình')),
         seg.move !== 'still' ? range('Mức chuyển động', 2, 25, 1, Math.round((seg.amt || .1) * 100), v => { seg.amt = v / 100; update(false); }, v => v + '%') : null,
         i && seg.trans !== 'cut' ? range('Độ dài chuyển cảnh', .15, 1.2, .05, seg.tDur.toFixed(2), v => { seg.tDur = Math.min(v, seg.len - .2, e.body[i - 1].len - .2); update(false); }, v => v.toFixed(2) + ' s') : null);
     }
